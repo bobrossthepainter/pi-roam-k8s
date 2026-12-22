@@ -1,0 +1,7 @@
+apiVersion: v2
+name: pi-roam
+description: Single-user Pi Roam server with a persistent plugin home
+type: application
+version: 0.1.0
+appVersion: "1.11.0"
+home: https://github.com/bobrossthepainter/pi-roam-k8s

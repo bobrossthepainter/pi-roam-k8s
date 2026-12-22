@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${IMAGE:?}" "${GITHUB_RUN_NUMBER:?}" "${GH_TOKEN:?}"
+version=$(jq -r '.dependencies["@earendil-works/pi-roam"]' package.json)
+revision=$(git rev-parse HEAD)
+tag="$version-${revision:0:12}"
+if [[ $(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha) != "$revision" ]]; then
+  echo 'A newer revision is on main; skipping publication.'
+  exit 0
+fi
+if [[ $(gh release list --limit 1 --json tagName --jq '.[0].tagName // ""') == "v$tag" ]]; then
+  echo "Already published v$tag"
+  exit 0
+fi
+printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+trap 'docker logout ghcr.io' EXIT
+for arch in amd64 arm64; do
+  docker load -i "pi-roam-$arch.tar.gz"
+  ref="$IMAGE:$tag-$arch"
+  [[ $(docker image inspect -f '{{.Architecture}}' "$ref") == "$arch" ]]
+  docker push "$ref"
+done
+docker buildx imagetools create -t "$IMAGE:$tag" -t "$IMAGE:$version" -t "$IMAGE:latest" \
+  "$IMAGE:$tag-amd64" "$IMAGE:$tag-arm64"
+docker buildx imagetools inspect "$IMAGE:$tag" --raw > index.json
+jq -e '[.manifests[].platform | select(.os == "linux").architecture] | sort == ["amd64", "arm64"]' index.json
+digest=$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{.Manifest.Digest}}')
+[[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
+sed -i "s/^  digest: .*/  digest: $digest/" charts/pi-roam/values.yaml
+helm package charts/pi-roam --version "0.1.$GITHUB_RUN_NUMBER"
+helm template roam pi-roam-*.tgz > rendered.yaml
+grep -F "$IMAGE@$digest" rendered.yaml
+sha256sum pi-roam-*.tar.gz pi-roam-*.tgz > SHA256SUMS
+gh release create "v$tag" --target "$revision" --title "Pi Roam $version · ${revision:0:12}" \
+  --notes "Image: \`$IMAGE@$digest\` (linux/amd64, linux/arm64). The Helm chart pins this index. The two compressed docker-save archives are also available directly below for docker load." \
+  pi-roam-*.tar.gz pi-roam-*.tgz SHA256SUMS
