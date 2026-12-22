@@ -18,10 +18,12 @@ Open the printed link on the same machine. **Treat it as a password.** Startup s
 
 ## Kubernetes
 
-Download the `pi-roam-*.tgz` chart from a release. It pins the multi-platform index digest. Use a short DNS-compatible Helm release name.
+The [latest release](https://github.com/bobrossthepainter/pi-roam-k8s/releases/latest) lists the OCI chart version. Each chart pins the multi-platform image digest and is also available as an identical `.tgz` release asset. Use a short DNS-compatible Helm release name.
 
 ```sh
-helm upgrade --install roam ./pi-roam-*.tgz --namespace roam --create-namespace --wait
+# Add --version 0.1.N to pin a specific chart release.
+helm upgrade --install roam oci://ghcr.io/bobrossthepainter/pi-roam-k8s/charts/pi-roam \
+  --namespace roam --create-namespace --wait
 kubectl -n roam port-forward service/roam 8799:8799
 # In another terminal:
 kubectl -n roam exec deploy/roam -- pi-roam
@@ -51,7 +53,7 @@ Only install trusted plugins. Server plugins and agents with unrestricted execut
 
 - Twice daily, Actions compares the latest stable `@earendil-works/pi-roam` npm version with its corresponding non-prerelease Pi GitHub release. When newer, it commits the exact dependency, lockfile and chart appVersion on `main` and tests that commit. It tracks the current stable channel, not every intermediate or preview tag. The scheduler needs write access to `main`.
 - Dependabot opens PRs for the pinned Node base image digest and Actions. Node major upgrades are manual. PRs test only. On `main`, native Linux amd64 and arm64 runners build and smoke-test each image. Only the tested archives are published. No automatic cluster deployment.
-- GHCR tags: `<upstream-version>-<12-char-commit>`, moving `<upstream-version>` and `latest`. GitHub Releases include both native archives, checksums and a digest-pinned chart, versioned `0.1.<workflow-run-number>`. On first publication the package owner must enable public visibility in GHCR separately from the public repository.
+- GHCR tags: `<upstream-version>-<12-char-commit>`, moving `<upstream-version>` and `latest`. GitHub Releases include both native archives, checksums and a digest-pinned chart, versioned `0.1.<workflow-run-number>`. The workflow pushes the chart to GHCR and compares the pulled archive to the release asset. Check public visibility separately for both GHCR packages.
 
 Local validation (Docker, Helm, Bash, curl, jq, OpenSSL):
 

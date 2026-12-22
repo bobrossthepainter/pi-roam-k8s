@@ -33,10 +33,19 @@ jq -e '[.manifests[].platform | select(.os == "linux").architecture] | sort == [
 digest=$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{.Manifest.Digest}}')
 [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
 sed -i "s/^  digest: .*/  digest: $digest/" charts/pi-roam/values.yaml
-helm package charts/pi-roam --version "0.1.$GITHUB_RUN_NUMBER"
-helm template roam pi-roam-*.tgz > rendered.yaml
+chart_version="0.1.$GITHUB_RUN_NUMBER"
+chart_repo="oci://$IMAGE/charts"
+chart="pi-roam-$chart_version.tgz"
+helm package charts/pi-roam --version "$chart_version"
+helm template roam "$chart" > rendered.yaml
 grep -F "$IMAGE@$digest" rendered.yaml
+# Use the job's existing GHCR login. The release asset and OCI layer must match.
+export HELM_REGISTRY_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+helm push "$chart" "$chart_repo"
+verify=$(mktemp -d)
+helm pull "$chart_repo/pi-roam" --version "$chart_version" --destination "$verify"
+cmp "$chart" "$verify/$chart"
 sha256sum pi-roam-*.tar.gz pi-roam-*.tgz > SHA256SUMS
 gh release create "v$tag" --target "$revision" --title "Pi Roam $version · ${revision:0:12}" \
-  --notes "Image: \`$IMAGE@$digest\` (linux/amd64, linux/arm64). The Helm chart pins this index. The two compressed docker-save archives are also available directly below for docker load." \
+  --notes "Image: \`$IMAGE@$digest\` (linux/amd64, linux/arm64). Helm: \`$chart_repo/pi-roam\` version \`$chart_version\` pins this index. The two compressed docker-save archives are also available directly below for docker load." \
   pi-roam-*.tar.gz pi-roam-*.tgz SHA256SUMS
