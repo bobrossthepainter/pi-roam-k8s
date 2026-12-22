@@ -18,7 +18,13 @@ for arch in amd64 arm64; do
   docker load -i "pi-roam-$arch.tar.gz"
   ref="$IMAGE:$tag-$arch"
   [[ $(docker image inspect -f '{{.Architecture}}' "$ref") == "$arch" ]]
-  docker push "$ref"
+  # GHCR can transiently return "unknown blob" during a large layer upload.
+  # Retry the same tested image; already committed layers are reused.
+  for attempt in 1 2 3; do
+    if docker push "$ref"; then break; fi
+    if [[ $attempt == 3 ]]; then exit 1; fi
+    sleep $((attempt * 10))
+  done
 done
 docker buildx imagetools create -t "$IMAGE:$tag" -t "$IMAGE:$version" -t "$IMAGE:latest" \
   "$IMAGE:$tag-amd64" "$IMAGE:$tag-arm64"
