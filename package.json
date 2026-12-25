@@ -2,6 +2,6 @@
   "name": "pi-roam-k8s",
   "private": true,
   "dependencies": {
-    "@earendil-works/pi-roam": "1.11.0"
+    "@earendil-works/pi-roam": "1.12.0"
   }
 }
